@@ -1,0 +1,240 @@
+/* ==========================================
+   財務記帳本專屬樣式 (Scoped to #view-accounting & Accounting Modals)
+   ========================================== */
+#view-accounting .page { display: none; }
+#view-accounting .page.active { display: block; animation: fadeIn 0.22s ease; }
+
+#view-accounting .container {
+    width: 100%;
+    padding: 0;
+}
+
+#view-accounting .subpage-header {
+    background: var(--primary-dark);
+    color: #FFFFFF;
+    padding: 12px 16px;
+    border-radius: 14px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+#view-accounting .kpi-wrapper { margin-bottom: 12px; }
+#view-accounting .kpi-hero {
+    background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
+    color: #FFFFFF;
+    padding: 18px;
+    border-radius: var(--radius-card);
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+    margin-bottom: 10px;
+}
+#view-accounting .kpi-hero-title {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #94A3B8;
+    margin-bottom: 10px;
+}
+#view-accounting .kpi-hero-balance {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+#view-accounting .kpi-hero-balance-label { font-size: 12px; color: #CBD5E1; margin-bottom: 4px; }
+#view-accounting .kpi-hero-balance-val { font-size: 28px; font-weight: 800; color: #F59E0B; letter-spacing: 0.5px; font-variant-numeric: tabular-nums; }
+#view-accounting .kpi-hero-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#view-accounting .kpi-hero-item { display: flex; flex-direction: column; }
+#view-accounting .kpi-hero-label { font-size: 11px; color: #94A3B8; margin-bottom: 3px; }
+#view-accounting .kpi-hero-val { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#view-accounting .kpi-hero .val-in { color: #4ADE80; }
+#view-accounting .kpi-hero .val-out { color: #FB7185; }
+#view-accounting .kpi-hero .val-inv { color: #60A5FA; }
+
+#view-accounting .kpi-sub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#view-accounting .kpi-sub-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: var(--shadow-card);
+}
+#view-accounting .kpi-sub-title { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 8px; }
+#view-accounting .kpi-sub-item { display: flex; justify-content: space-between; align-items: center; font-size: 13px; padding: 3px 0; }
+#view-accounting .kpi-sub-label { color: var(--text-muted); font-weight: 600; }
+#view-accounting .kpi-sub-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+#view-accounting .kpi-sub-card .val-in { color: var(--green-loss); }
+#view-accounting .kpi-sub-card .val-out { color: var(--red-profit); }
+#view-accounting .kpi-sub-card .val-inv { color: var(--accent-blue); }
+
+#view-accounting .acc-actions-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+#view-accounting .btn-config-full,
+#view-accounting .btn-import-inline {
+    flex: 1;
+    padding: 12px 10px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid var(--border-color);
+    background: var(--card-bg);
+    color: var(--primary-dark);
+    box-shadow: var(--shadow-card);
+    text-align: center;
+}
+
+#view-accounting .btn-import-inline {
+    background: var(--primary-dark);
+    color: #FFFFFF;
+    border-color: var(--primary-dark);
+}
+
+#view-accounting .chart-card {
+    background: var(--card-bg);
+    border-radius: var(--radius-card);
+    padding: 16px;
+    margin-bottom: 12px;
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-card);
+}
+#view-accounting .chart-card .card-title { font-size: 15px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; }
+#view-accounting .chart-card .card-desc { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.45; }
+#view-accounting .chart-container { width: 100%; }
+
+#view-accounting .btn-clear {
+    width: 100%;
+    padding: 13px;
+    background: #FEF2F2;
+    color: var(--red-profit);
+    border: 1px solid #FECACA;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 6px;
+}
+
+/* 記帳分類頁面 */
+#view-accounting .transaction-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-card);
+    padding: 18px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-card);
+}
+#view-accounting .tx-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+#view-accounting .tx-date { font-size: 15px; font-weight: 700; color: var(--primary-dark); }
+#view-accounting .tx-amount { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#view-accounting .amount-out { color: var(--red-profit); }
+#view-accounting .amount-in { color: var(--green-loss); }
+#view-accounting .tx-divider { height: 1px; background: var(--border-color); margin: 12px 0; }
+#view-accounting .tx-memo { font-size: 14px; font-weight: 600; color: var(--text-main); margin-top: 4px; line-height: 1.5; word-break: break-word; }
+
+#view-accounting .category-group-title { font-size: 12px; font-weight: 700; color: var(--text-muted); margin: 12px 0 8px; }
+#view-accounting .category-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
+#view-accounting .category-btn {
+    padding: 12px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    background: var(--card-bg);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-main);
+    cursor: pointer;
+    transition: transform 0.12s ease;
+}
+#view-accounting .category-btn:active { transform: scale(0.97); }
+#view-accounting .btn-expense { border-left: 4px solid var(--red-profit); }
+#view-accounting .btn-income { border-left: 4px solid var(--green-loss); }
+#view-accounting .btn-invest { border-left: 4px solid var(--accent-blue); }
+#view-accounting .btn-other { border-left: 4px solid #64748B; }
+
+#view-accounting .btn-export {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    border: none;
+    background: var(--primary-dark);
+    color: #FFFFFF;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 8px;
+}
+
+/* 記帳專屬 Modal */
+#customAlert .modal-content,
+#conflictAlert .modal-content,
+#exclusion-modal-overlay .modal-content {
+    background: var(--card-bg);
+    border-radius: 20px;
+    padding: 24px 20px;
+    width: 88%;
+    max-width: 380px;
+    text-align: center;
+    box-shadow: var(--shadow-float);
+}
+#customAlert .modal-icon,
+#conflictAlert .modal-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #E8F5E9;
+    color: var(--green-loss);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    font-weight: 800;
+    margin: 0 auto 12px;
+}
+#customAlert .modal-title,
+#conflictAlert .modal-title { font-size: 17px; font-weight: 700; color: var(--text-main); margin-bottom: 8px; }
+#customAlert .modal-text,
+#conflictAlert .modal-text { font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 18px; }
+#customAlert .modal-actions,
+#conflictAlert .modal-actions { display: flex; gap: 10px; }
+#customAlert .modal-btn,
+#conflictAlert .modal-btn {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 14px;
+    background: var(--primary-dark);
+    color: #FFFFFF;
+    cursor: pointer;
+}
+#customAlert .modal-btn.cancel,
+#conflictAlert .modal-btn.cancel { background: #E2E8F0; color: #475569; }
+
+.exc-group { margin-bottom: 14px; }
+.exc-group-title { font-size: 13px; font-weight: 700; color: var(--primary-dark); margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border-color); }
+.exc-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 4px; font-size: 13px; border-bottom: 1px dashed #F1F5F9; }
+.exc-row-info { display: flex; flex-direction: column; gap: 2px; }
+.exc-toggle-btn {
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    background: #F0FDF4;
+    color: var(--green-loss);
+}
+.exc-toggle-btn.excluded {
+    background: #FEF2F2;
+    color: var(--red-profit);
+    border-color: #FECACA;
+}
