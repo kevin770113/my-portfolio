@@ -3,37 +3,632 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>個人投資儀表板</title>
-    
+    <title>個人投資儀表板 - 財富管理中心</title>
+
+    <!-- 統一載入一次外部圖表與解析套件（切頁不再重載） -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/numeric/1.2.6/numeric.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
-    
-    <link rel="stylesheet" href="css/style.css">
+
+    <!-- 統一設計系統 + 三模組隔離樣式 -->
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/invest.css">
+    <link rel="stylesheet" href="css/accounting.css">
+    <link rel="stylesheet" href="css/life.css">
 </head>
 <body>
 
-    <div id="drawer-overlay" class="drawer-overlay" onclick="closeDrawer()">
-        <div class="drawer-menu" onclick="event.stopPropagation();">
-            <div class="drawer-header">
-                <div class="drawer-title">財富管理中心</div>
-                <div class="drawer-subtitle">資產增值與守備儀表板</div>
+    <!-- 全站共用：極簡頂部列（下滑自動收起，點擊左側膠囊彈出底部切換卡片） -->
+    <header id="app-topbar" class="app-topbar">
+        <button id="btn-open-nav" class="topbar-switcher-btn" onclick="openNavSheet()" aria-label="切換模組">
+            <span id="topbar-icon">📈</span>
+            <span id="topbar-title">投資儀表板</span>
+            <span class="topbar-chevron">▾</span>
+        </button>
+
+        <div class="topbar-right">
+            <div class="topbar-slot active" data-route="invest">
+                <button class="topbar-action-btn" onclick="openReport()" title="比較報告">📊 報告</button>
             </div>
-            <div class="drawer-nav">
-                <a href="javascript:void(0)" onclick="navigateTo('index.html')" class="drawer-item active"><span class="drawer-icon">📈</span> 投資儀表板</a>
-                <a href="javascript:void(0)" onclick="navigateTo('accounting.html')" class="drawer-item"><span class="drawer-icon">🏦</span> 財務記帳本</a>
-                <a href="javascript:void(0)" onclick="navigateTo('life.html')" class="drawer-item"><span class="drawer-icon">📊</span> 財務自由模擬</a>
+            <div class="topbar-slot" data-route="accounting">
+                <button class="topbar-action-btn primary" onclick="triggerUpload()">+ 匯入</button>
+            </div>
+            <div class="topbar-slot" data-route="life">
+                <button id="btn-life-sync-top" class="topbar-action-btn" onclick="lifeSyncFromOtherPages()">🔄 同步</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 全站共用：方案 B 底部彈出模組切換卡片 (Bottom Sheet) -->
+    <div id="nav-sheet-overlay" class="nav-sheet-overlay" onclick="closeNavSheet()"></div>
+    <div id="nav-sheet" class="nav-sheet" role="dialog" aria-label="模組切換">
+        <div class="nav-sheet-handle"></div>
+        <div class="nav-sheet-header">
+            <span class="nav-sheet-title">財富管理中心</span>
+            <span class="nav-sheet-subtitle">切換功能模組</span>
+        </div>
+        <div class="nav-sheet-list">
+            <button class="nav-sheet-card active" data-route="invest" onclick="navigateTo('invest')">
+                <span class="nav-sheet-icon">📈</span>
+                <span class="nav-sheet-info">
+                    <div class="nav-sheet-name">投資儀表板</div>
+                    <div class="nav-sheet-meta num" id="nav-sub-invest">載入中...</div>
+                </span>
+                <span class="nav-sheet-check">✓</span>
+            </button>
+            <button class="nav-sheet-card" data-route="accounting" onclick="navigateTo('accounting')">
+                <span class="nav-sheet-icon">🏦</span>
+                <span class="nav-sheet-info">
+                    <div class="nav-sheet-name">財務記帳本</div>
+                    <div class="nav-sheet-meta num" id="nav-sub-accounting">載入中...</div>
+                </span>
+                <span class="nav-sheet-check">✓</span>
+            </button>
+            <button class="nav-sheet-card" data-route="life" onclick="navigateTo('life')">
+                <span class="nav-sheet-icon">📊</span>
+                <span class="nav-sheet-info">
+                    <div class="nav-sheet-name">財務自由模擬</div>
+                    <div class="nav-sheet-meta num" id="nav-sub-life">載入中...</div>
+                </span>
+                <span class="nav-sheet-check">✓</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 全站共用：Toast 與 Loading -->
+    <div id="toast-container"></div>
+    <div id="loading-overlay">
+        <div class="spinner"></div>
+        <div style="font-weight: 600; color: #475569;" id="loading-text">正在分析金融數據...</div>
+    </div>
+
+    <!-- 主內容區：三大視圖容器 -->
+    <main class="app-main">
+
+        <!-- ==================== VIEW 1: 投資儀表板 ==================== -->
+        <section id="view-invest" class="app-view active">
+            <div class="tabs">
+                <div id="tab-ALL" class="tab-btn active" onclick="switchMarket('ALL')">全球總覽</div>
+                <div id="tab-TW" class="tab-btn" onclick="switchMarket('TW')">🇹🇼 台股</div>
+                <div id="tab-US" class="tab-btn" onclick="switchMarket('US')">🇺🇸 美股</div>
+            </div>
+            <div class="scenario-bar" id="scenario-bar" onclick="openScenModal()">📂 目前模式：真實持股 (鎖定) ▾</div>
+            
+        <div class="action-rows">
+            <div class="action-row" id="row-upload">
+                <label for="upload-tw" id="label-tw" class="btn-upload">📁 匯入台股</label><input type="file" id="upload-tw" accept=".csv">
+                <label for="upload-us" id="label-us" class="btn-upload">📁 匯入美股</label><input type="file" id="upload-us" accept=".csv">
+            </div>
+            
+            <div class="action-row" id="row-pbi">
+                <button id="btn-pbi-signal" class="btn-pbi loading" disabled onclick="openPbiModal()">⏳ 評估中...</button>
+            </div>
+            
+            <div class="action-row">
+                <button id="btn-inventory" class="btn-tool" onclick="openInventoryManager()">⚙️ 校正</button>
+                <button id="btn-report" class="btn-tool highlight" onclick="openReport()">📊 比較報告</button>
+                <button id="btn-clear" class="btn-tool icon-only" onclick="askClearAllData()" title="清空所有資料">🗑️</button>
+                <button id="btn-privacy" class="btn-tool icon-only" onclick="togglePrivacy()" title="切換隱私模式">👁️</button>
+                <div class="exchange-rate"><strong id="display-rate">--.--</strong></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="top-stats-grid">
+                <div class="stat-item"><span class="stat-label">總現值 (TWD)</span><span class="stat-main num" id="val-total">--</span><span class="stat-sub text-muted num">成本 <span id="val-cost">--</span></span></div>
+                <div class="stat-item" style="text-align: right;"><span class="stat-label" style="justify-content: flex-end;">累積總損益</span><span class="stat-main num" id="val-profit">--</span><span class="stat-sub num" id="val-profit-pct">--%</span></div>
+                <div class="stat-item"><span class="stat-label" style="align-items: center; display: flex;">今日損益 (預估) <span id="data-date" style="margin-left:6px; background:#e0e6ed; color:#2c3e50; padding:2px 4px; border-radius:4px; font-size:10px; font-weight:bold; display:none; letter-spacing:0.5px;"></span></span><span class="stat-main num" id="val-day-change">--</span><span class="stat-sub num" id="val-day-change-pct">--%</span></div>
+                <div class="stat-item" style="text-align: right;"><span class="stat-label" style="justify-content: flex-end;">YTD 績效 (今年)</span><span class="stat-main num" id="val-ytd">--</span><span class="stat-sub num" id="val-ytd-pct">--%</span></div>
+                <div class="stat-item"><span class="stat-label" style="display: block; line-height: 1.3;">整體年化報酬 / 組合總風險<br><span style="font-size:9px; color:#95A5A6; text-transform:none; font-weight:normal;">(馬可維茲模型)</span></span><span class="stat-main num" id="val-cagr">--%</span><span class="stat-sub text-muted num">標準差 <span id="val-stdev">--%</span></span></div>
+                <div class="stat-item" style="text-align: right;"><span class="stat-label" style="justify-content: flex-end;">未來 12 個月配息</span><span class="stat-main text-red num" id="val-dividend">--</span><span class="stat-sub text-muted num">殖利率約 <span id="val-yield">--%</span></span></div>
+            </div>
+            <div class="chart-container-large" style="margin-top: 10px; border-top: 1px solid var(--border-color); padding-top: 16px;">
+                <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px; text-align: center; font-weight: bold;">歷史真實軌跡 vs 蒙地卡羅未來推算</div>
+                <canvas id="monteCarloChart"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header" style="flex-wrap: wrap; gap: 10px; border-bottom: none; margin-bottom: 0;">
+                <div>
+                    <h2 class="card-title">歷史資產波動回測</h2>
+                    <span class="card-subtitle">基於當前庫存推算過去 1 年之盈虧軌跡</span>
+                </div>
+                <div class="mc-toggles" style="margin-bottom: 0;">
+                    <div class="mc-btn" onclick="if(window.setHistoryZoom) window.setHistoryZoom(5, this)">1週</div>
+                    <div class="mc-btn" onclick="if(window.setHistoryZoom) window.setHistoryZoom(21, this)">1個月</div>
+                    <div class="mc-btn" onclick="if(window.setHistoryZoom) window.setHistoryZoom(63, this)">3個月</div>
+                    <div class="mc-btn" onclick="if(window.setHistoryZoom) window.setHistoryZoom(126, this)">半年</div>
+                    <div class="mc-btn active" onclick="if(window.setHistoryZoom) window.setHistoryZoom(252, this)">1年</div>
+                </div>
+            </div>
+            <div class="chart-container-large" style="height: 360px; margin-top: 10px;">
+                <div id="historyPnLChart" style="width: 100%; height: 100%;">
+                    <div style="text-align: center; color: #999; padding-top: 160px; font-size: 12px;">等待資料掃描與運算中...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card"><div class="card-header"><h2 class="card-title">資產配置 (總現值佔比)</h2></div><div style="display: flex; align-items: center;"><div style="flex: 1;"><div class="chart-container-small"><canvas id="allocationChart"></canvas></div></div><div style="flex: 1.2; padding-left: 10px; font-size: 12px;" class="scrollable-list" id="alloc-legend"><div style="color: #999; text-align: center; margin-top: 50px;">請先匯入資料</div></div></div></div>
+        
+        <div class="card">
+            <div class="card-header"><h2 class="card-title">月度現金流分析</h2><span class="card-subtitle">過去 12 個月 vs 未來推算</span></div>
+            <div class="chart-container-large" style="position: relative;">
+                <canvas id="cashflowChart"></canvas>
+            </div>
+            <div style="font-size: 11px; color: #999; text-align: center; margin-top: 12px; line-height: 1.4;">
+                * 👇 點擊長條柱可查看該月詳細配息清單<br>
+                * 透明虛線柱體為系統預估之未來配息。
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-header" style="flex-wrap: wrap; gap: 10px; border-bottom: none; margin-bottom: 0;">
+                <div>
+                    <h2 class="card-title">全球持股現值排行</h2>
+                    <span class="card-subtitle">集中度與市值或當日損益排序</span>
+                </div>
+                <div class="mc-toggles" style="margin-bottom: 0;">
+                    <div class="mc-btn active" onclick="if(window.switchPerfMode) window.switchPerfMode('value', this)">總現值</div>
+                    <div class="mc-btn" onclick="if(window.switchPerfMode) window.switchPerfMode('dayChange', this)">當日損益</div>
+                </div>
+            </div>
+            <div class="chart-container-bar" style="margin-top: 10px;"><canvas id="performanceChart"></canvas></div>
+        </div>
+        
+        <div class="card"><div class="card-header"><h2 class="card-title">風險與報酬量化</h2><span class="card-subtitle">市值排序 ＆ 組合連動度</span></div><div class="scrollable-list" id="risk-list"><div style="color: #999; text-align: center; padding: 20px;">請先匯入資料</div></div></div>
+    
+        </section>
+
+        <!-- ==================== VIEW 2: 財務記帳本 ==================== -->
+        <section id="view-accounting" class="app-view">
+            <div id="page-historical" class="page active">
+        
+        <div class="container">
+            
+            <div class="kpi-wrapper">
+                <div class="kpi-hero">
+                    <div class="kpi-hero-title">
+                        <span>最新月份概況</span>
+                        <span id="kpi-month" style="color: #FFFFFF; font-weight: 600;">尚無資料</span>
+                    </div>
+                    <div class="kpi-hero-balance">
+                        <span class="kpi-hero-balance-label">最新真實存款餘額</span>
+                        <span class="kpi-hero-balance-val" id="kpi-balance">$ 0</span>
+                    </div>
+                    <div class="kpi-hero-row">
+                        <div class="kpi-hero-item">
+                            <span class="kpi-hero-label">當月總收入</span>
+                            <span class="kpi-hero-val val-in" id="kpi-income">$ 0</span>
+                        </div>
+                        <div class="kpi-hero-item" style="text-align: center;">
+                            <span class="kpi-hero-label">當月總消費</span>
+                            <span class="kpi-hero-val val-out" id="kpi-expense">$ 0</span>
+                        </div>
+                        <div class="kpi-hero-item" style="text-align: right;">
+                            <span class="kpi-hero-label">當月總投資</span>
+                            <span class="kpi-hero-val val-inv" id="kpi-invest">$ 0</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="kpi-sub-grid">
+                    <div class="kpi-sub-card">
+                        <div class="kpi-sub-title">近 1 年月均 (年化)</div>
+                        <div class="kpi-sub-item"><span class="kpi-sub-label">收</span><span class="kpi-sub-val val-in" id="kpi-avg-in">0</span></div>
+                        <div class="kpi-sub-item"><span class="kpi-sub-label">消</span><span class="kpi-sub-val val-out" id="kpi-avg-out">0</span></div>
+                        <div class="kpi-sub-item"><span class="kpi-sub-label">投</span><span class="kpi-sub-val val-inv" id="kpi-avg-inv">0</span></div>
+                    </div>
+                    <div class="kpi-sub-card">
+                        <div class="kpi-sub-title">歷史總平均 (原始)</div>
+                        <div class="kpi-sub-item"><span class="kpi-sub-label">收</span><span class="kpi-sub-val val-in" id="kpi-total-avg-in">0</span></div>
+                        <div class="kpi-sub-item"><span class="kpi-sub-label">消</span><span class="kpi-sub-val val-out" id="kpi-total-avg-out">0</span></div>
+                        <div class="kpi-sub-item"><span class="kpi-sub-label">投</span><span class="kpi-sub-val val-inv" id="kpi-total-avg-inv">0</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="acc-actions-row">
+                <button class="btn-config-full" onclick="openExclusionModal()">⚙️ 極端月份校正</button>
+                <button class="btn-import-inline" onclick="triggerUpload()">+ 匯入明細 CSV</button>
+            </div>
+
+            <div class="chart-card">
+                <div class="card-title">三大核心指標歷史趨勢</div>
+                <div class="card-desc">全歷史平滑曲線走勢，專注比較收入、消費與投資的活躍度。</div>
+                <div id="trendChart" class="chart-container" style="height: 280px;"></div>
+            </div>
+
+            <div class="chart-card">
+                <div class="card-title">銀行餘額 vs 當月淨結餘</div>
+                <div class="card-desc">同軸觀測總資產(黃金實線)與當月守財能力(綠色實線)。</div>
+                <div id="balanceNetChart" class="chart-container" style="height: 280px;"></div>
+            </div>
+
+            <div class="chart-card">
+                <div class="card-title">全歷史收支與投資熱力圖</div>
+                <div class="card-desc">一眼看穿財務極端值。底部附帶滑桿，可平移回溯歷史。</div>
+                <div id="heatmapChart" class="chart-container" style="height: 500px;"></div>
+            </div>
+
+            <div class="chart-card">
+                <div class="card-title">最新月花費 vs 近1年平均</div>
+                <div class="card-desc">立即診斷最新月份的各項支出，是否有嚴重超出您平常(校正後)水準的情況。</div>
+                <div id="compareChart" class="chart-container" style="height: 280px;"></div>
+            </div>
+
+            <button class="btn-clear" onclick="confirmClearData()">🗑️ 清除所有歷史資料</button>
+
+            
+        </div>
+    </div>
+
+    <div id="page-categorize" class="page">
+        <div class="subpage-header">
+            <div id="cat-progress" style="font-size: 14px; font-weight: 500; width: 100%;">處理進度：--</div>
+        </div>
+        <div class="container">
+            <div class="transaction-card">
+                <div class="tx-header">
+                    <div>
+                        <div class="tx-date" id="tx-date">--</div>
+                        <div style="font-size: 12px; color: #7F8C8D; margin-top: 4px;">說明：<span id="tx-desc">--</span></div>
+                    </div>
+                    <div class="tx-amount" id="tx-amount">--</div> 
+                </div>
+                <div class="tx-divider"></div>
+                <div>
+                    <div style="font-size: 12px; color: #7F8C8D;">備註內容</div>
+                    <div class="tx-memo" id="tx-memo">--</div>
+                </div>
+            </div>
+
+            <div id="expense-buttons" style="display: none;">
+                <div class="cat-section-title">選擇【消費支出】項目</div>
+                <div class="btn-grid">
+                    <button class="category-btn btn-expense" onclick="categorize('信用卡')">信用卡</button>
+                    <button class="category-btn btn-expense" onclick="categorize('現金提出')">現金提出</button>
+                    <button class="category-btn btn-expense" onclick="categorize('固定支出')">固定支出</button>
+                    <button class="category-btn btn-expense" onclick="categorize('電信費')">電信費</button>
+                    <button class="category-btn btn-other" onclick="categorize('其他支出')">其他支出</button> 
+                </div>
+                
+                <div class="cat-section-title">選擇【投資與轉換】項目</div>
+                <div class="btn-grid">
+                    <button class="category-btn btn-invest" onclick="categorize('投資買入')">投資買入 (交割)</button>
+                    <button class="category-btn btn-invest" onclick="categorize('外幣轉匯')">外幣轉匯</button>
+                    <button class="category-btn btn-expense" onclick="categorize('投資管理費')">投資管理費</button>
+                </div>
+            </div>
+
+            <div id="income-buttons" style="display: none;">
+                <div class="cat-section-title">選擇【收入】項目</div>
+                <div class="btn-grid">
+                    <button class="category-btn btn-income" onclick="categorize('薪資')">薪資</button>
+                    <button class="category-btn btn-income" onclick="categorize('獎金')">獎金</button>
+                    <button class="category-btn btn-income" onclick="categorize('股息')">股息</button>
+                    <button class="category-btn btn-income" onclick="categorize('其他收入')">其他收入</button>
+                </div>
+                
+                <div class="cat-section-title">資產變現</div>
+                <div class="btn-grid">
+                    <button class="category-btn btn-invest" onclick="categorize('投資賣出')">投資賣出 / 退回</button>
+                </div>
+            </div>
+            
+            <div style="text-align: center; margin-top: 20px;">
+                 <button class="category-btn" style="width: 100%; border-color: #E0E6ED;" onclick="categorize('忽略')">略過此筆 (內部轉帳/無效交易)</button>
             </div>
         </div>
     </div>
 
-    <div id="toast-container"></div>
-    <div id="loading-overlay">
-        <div class="spinner"></div>
-        <div style="font-weight: 600; color: #555;" id="loading-text">正在分析金融數據...</div>
-    </div>
+    <div id="page-monthly" class="page">
+        <div class="subpage-header">
+            <div style="width: 100%;">本次批次匯入總覽</div>
+        </div>
+        <div class="container">
+            
+            <div class="summary-grid">
+                <div class="summary-card">
+                    <div class="summary-title">本次總收入</div>
+                    <div class="summary-value summary-val-in" id="b-kpi-in">$ 0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="summary-title">本次總消費</div>
+                    <div class="summary-value summary-val-out" id="b-kpi-out">$ 0</div>
+                </div>
+                <div class="summary-card">
+                    <div class="summary-title">本次總投資</div>
+                    <div class="summary-value summary-val-inv" id="b-kpi-inv">$ 0</div>
+                </div>
+            </div>
 
+            <div class="chart-card">
+                <div class="card-title">資金分配比例 (宏觀與微觀)</div>
+                <div class="card-desc">內層：投資與消費總佔比<br>外層：自動依金額分配漸層色的細項佔比</div>
+                <div id="doughnutChart" class="chart-container" style="height: 280px;"></div>
+            </div>
+
+            <div class="chart-card">
+                <div class="card-title">本次批次流向分析</div>
+                <div id="sankeyChart" class="chart-container" style="height: 350px;"></div>
+            </div>
+
+            <div class="chart-card">
+                <div class="card-title">各項收支明細排行</div>
+                <div class="expense-list" id="batch-detail-list"></div>
+            </div>
+
+            <button class="btn-export" onclick="saveToDatabase()">💾 將資料分裝並寫入資料庫</button>
+        </div>
+    </div>
+        </section>
+
+        <!-- ==================== VIEW 3: 財務自由模擬 ==================== -->
+        <section id="view-life" class="app-view">
+            <div class="life-hero-card">
+                <div class="summary-block">
+                    <div class="summary-label">流動淨資產</div>
+                    <div class="summary-val" id="disp-liquid">0</div>
+                </div>
+                <div class="summary-block center-block">
+                    <div class="summary-label">耗盡年齡</div>
+                    <div class="summary-val negative" id="disp-depletion">--</div>
+                </div>
+                <div class="summary-block right-block" id="btn-cashflow-eq">
+                    <div class="summary-label">月現金流 ⓘ</div>
+                    <div class="summary-val positive" id="disp-cashflow">+0</div>
+                </div>
+            </div>
+
+            <div class="scenario-bar" id="life-scenario-bar">📂 目前劇本：載入中... ▾</div>
+
+            <div class="segmented-tabs">
+                <button type="button" class="segmented-tab-btn life-subtab-btn active" data-target="tab-env">⚙️ 環境</button>
+                <button type="button" class="segmented-tab-btn life-subtab-btn" data-target="tab-assets">💰 資產</button>
+                <button type="button" class="segmented-tab-btn life-subtab-btn" data-target="tab-flows">🔄 收支</button>
+                <button type="button" class="segmented-tab-btn life-subtab-btn" data-target="tab-report">📊 報告</button>
+            </div>
+
+            
+        <section id="tab-env" class="tab-content active">
+            <button class="btn-sync" id="btn-life-sync-inline" onclick="lifeSyncFromOtherPages()">
+                🔄 載入最新真實數據 (由投資與記帳匯入)
+            </button>
+
+            <div class="card">
+                <div class="card-header">⚙️ 環境參數</div>
+                <div class="form-row">
+                    <div class="form-col"><label>預估年通膨 (%)</label><input type="number" id="env-inflation" value="2.5" step="0.1"></div>
+                    <div class="form-col"><label>現在年紀</label><input type="number" id="env-curAge" value="30"></div>
+                    <div class="form-col"><label>退休年紀</label><input type="number" id="env-retAge" value="60"></div>
+                </div>
+                <div class="form-group">
+                    <label>預估老年醫療費 (月) <span class="tooltip-icon" data-tip="退休後每月會額外增加的醫療照護預算。">?</span></label>
+                    <input type="number" id="env-medical" placeholder="例如: 20000">
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <span>📈 每月結餘分配</span>
+                    <label class="switch"><input type="checkbox" id="invest-switch"><span class="slider"></span></label>
+                </div>
+                <p class="sub-text" style="margin-bottom: 10px;">扣除所有生活開銷與「預定投資」後，剩餘的閒錢去向：</p>
+                <div style="background: #f8f9fa; padding: 10px; border-radius: 8px; font-size: 12px; color: var(--text-main);">
+                    <div id="invest-hint-off"><b>[關閉] 保守型</b>：剩餘閒錢與配息，將全數流入「現金/活存」部位作為安全池。</div>
+                    <div id="invest-hint-on" style="display: none; color: var(--color-primary);"><b>[開啟] 積極型 / DRIP</b>：剩餘閒錢與配息，將全數自動加碼買入「核心投資部位」，加速複利。</div>
+                </div>
+            </div>
+        </section>
+
+        <section id="tab-assets" class="tab-content">
+            <div class="card" style="border: 2px solid var(--color-primary);">
+                <div class="card-header" style="color: var(--color-primary); border-bottom: none; padding-bottom: 0;">
+                    📈 核心投資部位 (股票/ETF/基金)
+                </div>
+                <p class="sub-text" style="margin-bottom: 15px;">統整您的投資本金、紀律投入與退休轉倉計畫。</p>
+
+                <div class="form-group">
+                    <label>目前已投資本金 <span class="tooltip-icon" data-tip="您目前已經持有的投資總市值。">?</span></label>
+                    <input type="number" id="core-principal" placeholder="例如: 1000000">
+                </div>
+
+                <div class="section-divider"><span class="section-label">累積期 (退休前)</span></div>
+                <div class="form-group">
+                    <label>每年預計新增投入 <span class="tooltip-icon" data-tip="系統將自動除以 12 作為每月預定扣款額。若現金流不足將觸發智慧停扣。">?</span></label>
+                    <input type="number" id="core-annual-add" placeholder="例如: 120000">
+                </div>
+                <div class="form-row">
+                    <div class="form-col"><label>年增值率 (%) <span class="tooltip-icon" data-tip="資本利得。使本金長大，不發現金。">?</span></label><input type="number" id="core-pre-growth" value="6.0" step="0.1"></div>
+                    <div class="form-col"><label>年殖利率 (%) <span class="tooltip-icon" data-tip="現金配息。每月將發放現金流至水庫。">?</span></label><input type="number" id="core-pre-yield" value="2.0" step="0.1"></div>
+                </div>
+
+                <div class="section-divider"><span class="section-label">提領期轉倉 (退休後)</span></div>
+                <div class="form-group" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                    <label style="margin:0;">退休後停止投入本金 <span class="tooltip-icon" data-tip="開啟後，達退休年紀時將自動停止預定扣款。">?</span></label>
+                    <label class="switch"><input type="checkbox" id="core-stop-retire" checked><span class="slider"></span></label>
+                </div>
+                <div class="form-row">
+                    <div class="form-col"><label>退休後增值率 (%)</label><input type="number" id="core-post-growth" value="2.0" step="0.1"></div>
+                    <div class="form-col"><label>退休後殖利率 (%)</label><input type="number" id="core-post-yield" value="5.0" step="0.1"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">🟦 其他資產 (活存/保單等)</div>
+                <div class="list-row" style="font-size: 11px; color: var(--text-muted); padding-left: 5px;">
+                    <div style="flex:2.5;">項目</div><div style="flex:1;">金額</div><div style="flex:0.8;">年化%</div><div style="width:30px;"></div>
+                </div>
+                <div id="asset-list"></div>
+                <button class="btn-add" id="btn-add-asset">+ 新增資產</button>
+            </div>
+
+            <div class="card">
+                <div class="card-header" style="color: var(--color-negative);">🟥 一般負債 (信貸/卡債)</div>
+                <div class="list-row" style="font-size: 11px; color: var(--text-muted); padding-left: 5px;">
+                    <div style="flex:2.5;">項目</div><div style="flex:1;">剩餘金額</div><div style="flex:0.8;">年利率%</div><div style="width:30px;"></div>
+                </div>
+                <div id="debt-list"></div>
+                <button class="btn-add" id="btn-add-debt">+ 新增負債</button>
+            </div>
+
+            <div class="card" style="border-color: rgba(245, 166, 35, 0.5);">
+                <div class="card-header" style="color: var(--color-warning);">🏠 房屋貸款現況</div>
+                <div class="form-row">
+                    <div class="form-col"><label>房產現值</label><input type="number" id="loan-value" placeholder="0"></div>
+                    <div class="form-col"><label>剩餘本金</label><input type="number" id="loan-principal" placeholder="0"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-col"><label>年利率 (%)</label><input type="number" id="loan-rate" placeholder="0" step="0.1"></div>
+                    <div class="form-col"><label>剩餘年數</label><input type="number" id="loan-years" placeholder="0"></div>
+                </div>
+                <div class="form-group">
+                    <label>預估房價年增率 (%) <span class="tooltip-icon" data-tip="建議設定 2~3% (抗通膨)。老屋因折舊可能增值趨緩。">?</span></label>
+                    <input type="number" id="loan-growth" value="3.0" step="0.1">
+                </div>
+                <div style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--border-light); display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 13px; color: var(--text-muted); font-weight: bold;">預計本息攤還月付款</span>
+                    <span style="font-size: 16px; font-weight: bold; color: var(--color-warning);" id="disp-loan-pay">$0</span>
+                </div>
+            </div>
+        </section>
+
+        <section id="tab-flows" class="tab-content">
+            <div style="background: rgba(32, 201, 151, 0.1); border: 1px solid rgba(32, 201, 151, 0.3); border-radius: 8px; padding: 10px; font-size: 12px; color: var(--text-main); margin-bottom: 15px;">
+                💡 <b>溫馨提示：</b>核心投資的動態配息 (殖利率) 已在背景逐年自動計入您的現金流水庫中。
+            </div>
+
+            <div class="card">
+                <div class="card-header" style="color: var(--color-positive);">🟢 退休前收支 (月)</div>
+                <label style="color: var(--color-positive); font-weight: bold; margin-top: 10px; display:flex; align-items:center;">
+                    主要薪資 <span class="badge-auto">每年自動成長</span>
+                </label>
+                <div class="list-row" style="margin-bottom: 4px;">
+                    <input type="text" value="工作薪資" readonly style="flex: 2.5; background-color:#eee; color:#888;">
+                    <input type="number" id="sys-salary-val" placeholder="目前月薪" style="flex: 1;">
+                    <button class="btn-remove" disabled style="opacity:0.3;">🔒</button>
+                </div>
+                <div class="list-row" style="justify-content: flex-end; margin-bottom: 12px;">
+                    <span style="font-size: 11px; color: var(--text-muted); margin-right: 5px;">每年提升率 (%)</span>
+                    <input type="number" id="sys-salary-growth" value="3.0" step="0.1" style="width: 70px; height: 30px; font-size: 12px; text-align: center;">
+                    <div style="width: 30px;"></div> 
+                </div>
+
+                <label style="color: var(--color-positive); font-weight: bold; margin-top: 15px;">其他主動收入</label>
+                <div id="pre-income-list"></div>
+                <button class="btn-add" id="btn-add-pre-inc">+ 新增其他收入</button>
+
+                <label style="color: var(--color-negative); font-weight: bold; margin-top: 25px;">生活與投資支出</label>
+                <div class="list-row">
+                    <input type="text" value="房貸月付款 (自動帶入)" readonly style="flex: 2.5; background-color:#eee; color:#888;">
+                    <input type="text" id="sys-loan-pre" value="0" readonly style="flex: 1; background-color:#eee; color:#888;">
+                    <button class="btn-remove" disabled style="opacity:0.3;">🔒</button>
+                </div>
+                <div class="list-row">
+                    <input type="text" value="預定投資扣款 (自動帶入)" readonly style="flex: 2.5; background-color:#eee; color: var(--color-primary); font-weight:bold;">
+                    <input type="text" id="sys-core-inv-pre" value="0" readonly style="flex: 1; background-color:#eee; color: var(--color-primary); font-weight:bold;">
+                    <button class="btn-remove" disabled style="opacity:0.3;">🔒</button>
+                </div>
+                <div id="pre-expense-list"></div>
+                <button class="btn-add" id="btn-add-pre-exp">+ 新增一般支出</button>
+            </div>
+
+            <div class="card">
+                <div class="card-header" style="color: var(--color-warning);">🟡 退休後預估收支 (月)</div>
+                <label style="color: var(--color-positive); font-weight: bold; margin-top: 10px;">預估收入 (如勞保/勞退)</label>
+                <div id="post-income-list"></div>
+                <button class="btn-add" id="btn-add-post-inc">+ 新增收入</button>
+
+                <label style="color: var(--color-negative); font-weight: bold; margin-top: 15px;">預估支出</label>
+                <div class="list-row">
+                    <input type="text" value="房貸月付款 (自動帶入)" readonly style="flex: 2.5; background-color:#eee; color:#888;">
+                    <input type="text" id="sys-loan-post" value="0" readonly style="flex: 1; background-color:#eee; color:#888;">
+                    <button class="btn-remove" disabled style="opacity:0.3;">🔒</button>
+                </div>
+                <div class="list-row">
+                    <input type="text" value="預定投資扣款 (自動帶入)" readonly style="flex: 2.5; background-color:#eee; color: var(--color-primary); font-weight:bold;">
+                    <input type="text" id="sys-core-inv-post" value="0" readonly style="flex: 1; background-color:#eee; color: var(--color-primary); font-weight:bold;">
+                    <button class="btn-remove" disabled style="opacity:0.3;">🔒</button>
+                </div>
+                <div id="post-expense-list"></div>
+                <button class="btn-add" id="btn-add-post-exp">+ 新增一般支出</button>
+                <p class="sub-text" style="margin-top: 5px;">* 若未填寫，系統將自動沿用退休前的生活支出。</p>
+            </div>
+        </section>
+
+        <section id="tab-report" class="tab-content">
+            <div id="dynamic-alert" class="card" style="border-color: var(--color-negative); background-color: #FFF3F3; display: none;">
+                <div style="color: var(--color-negative); font-size: 13px; line-height: 1.6;" id="alert-text"></div>
+            </div>
+
+            <div class="card" style="padding-bottom: 5px;">
+                <div class="card-header" style="border-bottom: none; margin-bottom: 0;">🏥 財務健康生涯熱力圖</div>
+                <div class="hm-legend">
+                    <span>點擊表頭可查看判定標準與公式</span>
+                </div>
+                <div class="hm-wrapper">
+                    <table class="hm-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 15%;">年齡</th>
+                                <th class="clickable-th" onclick="showMetricModal('i1')" style="width: 17%;">🛡️<br>備用</th>
+                                <th class="clickable-th" onclick="showMetricModal('i2')" style="width: 17%;">💰<br>儲蓄</th>
+                                <th class="clickable-th" onclick="showMetricModal('i3')" style="width: 17%;">⚖️<br>負債</th>
+                                <th class="clickable-th" onclick="showMetricModal('i4')" style="width: 17%;">🏖️<br>自由</th>
+                                <th class="clickable-th" onclick="showMetricModal('i5')" style="width: 17%;">💧<br>流動</th>
+                            </tr>
+                        </thead>
+                        <tbody id="heatmap-body"></tbody>
+                    </table>
+                </div>
+                <p class="sub-text" style="text-align: center; margin-top: 8px;">上下滑動查看未來變化，點擊色塊顯示詳細數值</p>
+            </div>
+
+            <div class="card">
+                <div class="card-header">🔮 資產壽命預測</div>
+                <div class="chart-container">
+                    <canvas id="assetChart"></canvas>
+                </div>
+                <h4 style="font-size: 13px; margin-bottom: 10px; color: var(--text-muted);">里程碑預估總身價 (流動資金+投資本金+房產淨值)</h4>
+                <div class="milestone-grid">
+                    <div class="milestone-box"><div class="summary-label">退休時</div><div style="font-weight: bold; color: var(--color-primary);" id="ms-retire">0</div></div>
+                    <div class="milestone-box"><div class="summary-label">70 歲</div><div style="font-weight: bold; color: var(--color-primary);" id="ms-70">0</div></div>
+                    <div class="milestone-box"><div class="summary-label">80 歲</div><div style="font-weight: bold; color: var(--color-primary);" id="ms-80">0</div></div>
+                    <div class="milestone-box"><div class="summary-label">90 歲</div><div style="font-weight: bold; color: var(--color-primary);" id="ms-90">0</div></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">📊 收支結構現況分析</div>
+                <div class="form-row">
+                    <div class="form-col" style="border-right: 1px solid var(--border-light); padding-right: 10px;">
+                        <h4 style="font-size: 13px; margin-bottom: 8px; text-align: center;">退休前 (現況)</h4>
+                        <div style="background: #f0f0f0; border-radius: 4px; padding: 10px; font-size:12px; margin-bottom: 5px;">總收入: <span id="r-pre-inc" style="float:right; font-weight:bold;">0</span></div>
+                        <div style="background: #f0f0f0; border-radius: 4px; padding: 10px; font-size:12px;">總支出: <span id="r-pre-exp" style="float:right; font-weight:bold;">0</span></div>
+                    </div>
+                    <div class="form-col" style="padding-left: 10px;">
+                        <h4 style="font-size: 13px; margin-bottom: 8px; text-align: center;">退休後 (預估)</h4>
+                        <div style="background: #f0f0f0; border-radius: 4px; padding: 10px; font-size:12px; margin-bottom: 5px;">總收入: <span id="r-post-inc" style="float:right; font-weight:bold;">0</span></div>
+                        <div style="background: #f0f0f0; border-radius: 4px; padding: 10px; font-size:12px;">總支出: <span id="r-post-exp" style="float:right; font-weight:bold;">0</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="border-color: rgba(0, 86, 179, 0.3);">
+                <div class="card-header" style="color: var(--color-primary);">📑 劇本橫向比較</div>
+                <p class="sub-text">左右滑動查看所有已儲存劇本的表現差異。</p>
+                <div class="comp-table-wrapper">
+                    <table class="comp-table" id="comp-table"></table>
+                </div>
+            </div>
+        </section>
+    
+        </section>
+
+    </main>
+
+    <!-- ==================== 系統與各模組專屬彈窗 ==================== -->
     <div id="confirm-modal-overlay" class="modal-overlay system-top">
         <div class="custom-prompt-box" style="height: auto;">
             <div class="prompt-icon" style="background:#FFF4E5; color:#CF9236;">?</div>
@@ -241,104 +836,88 @@
             <div class="chart-container-report"><canvas id="mcCompareChart"></canvas></div>
         </div>
     </div>
-
-    <header class="sticky-header">
-        <div class="top-bar">
-            <button class="btn-menu" onclick="openDrawer()">☰</button>
-            <div class="tabs">
-                <div id="tab-ALL" class="tab-btn active" onclick="switchMarket('ALL')">全球總覽</div>
-                <div id="tab-TW" class="tab-btn" onclick="switchMarket('TW')">🇹🇼 台股</div>
-                <div id="tab-US" class="tab-btn" onclick="switchMarket('US')">🇺🇸 美股</div>
+    <div id="customAlert" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-icon" id="alertIcon">✓</div>
+            <div class="modal-title" id="alertTitle">提示</div>
+            <div class="modal-text" id="alertMessage">訊息內容</div>
+            <div class="modal-actions" id="alertActions">
+                <button class="modal-btn" onclick="closeAlert(true)">確定</button>
             </div>
         </div>
-        <div class="scenario-bar" id="scenario-bar" onclick="openScenModal()">📂 目前模式：真實持股 (鎖定) ▾</div>
-    </header>
+    </div>
+
+    <div id="conflictAlert" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-icon" style="background:#FFF4E5; color:#CF9236;">?</div>
+            <div class="modal-title">發現重複月份</div>
+            <div class="modal-text" id="conflictMessage">歷史紀錄中已有 X 月的資料。</div>
+            <div class="modal-actions">
+                <button class="modal-btn cancel" onclick="resolveConflict('skip')">捨棄重複</button>
+                <button class="modal-btn" style="background: #B25858;" onclick="resolveConflict('overwrite')">覆蓋舊檔</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="exclusion-modal-overlay" class="modal-overlay">
+        <div class="modal-content" style="width: 90%; max-width: 400px; padding: 24px 20px; text-align: left; max-height: 85vh; display: flex; flex-direction: column;">
+            <div style="font-size: 18px; font-weight: bold; text-align: center; margin-bottom: 8px; color: var(--text-main);">極端月份校正</div>
+            <div style="font-size: 12px; color: var(--text-muted); text-align: center; margin-bottom: 15px; line-height: 1.4;">
+                將極端大額支出或獎金「排除」，可避免平均值失真。<br>(此動作僅影響平均計算，絕不刪除您的歷史明細)
+            </div>
+            <div style="flex: 1; overflow-y: auto; padding-right: 5px;" id="exclusion-list-container">
+                </div>
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button style="flex:1; padding:12px; border-radius:8px; border:none; background:#E2E8F0; font-weight:bold; cursor:pointer; color:#7F8C8D;" onclick="closeExclusionModal()">取消</button>
+                <button style="flex:1; padding:12px; border-radius:8px; border:none; background:#2C3E50; font-weight:bold; cursor:pointer; color:white;" onclick="saveExclusions()">儲存並重算</button>
+            </div>
+        </div>
+    </div>
+
+    <input type="file" id="fileInput" accept=".csv" multiple style="display: none;">
+    <div id="tooltip-overlay" class="overlay-bg"><div class="tooltip-box" id="tooltip-content">提示文字</div></div>
     
-    <main>
-        <div class="action-rows">
-            <div class="action-row" id="row-upload">
-                <label for="upload-tw" id="label-tw" class="btn-upload">📁 匯入台股</label><input type="file" id="upload-tw" accept=".csv">
-                <label for="upload-us" id="label-us" class="btn-upload">📁 匯入美股</label><input type="file" id="upload-us" accept=".csv">
-            </div>
-            
-            <div class="action-row" id="row-pbi">
-                <button id="btn-pbi-signal" class="btn-pbi loading" disabled onclick="openPbiModal()">⏳ 評估中...</button>
-            </div>
-            
-            <div class="action-row">
-                <button id="btn-inventory" class="btn-tool" onclick="openInventoryManager()">⚙️ 校正</button>
-                <button id="btn-report" class="btn-tool highlight" onclick="openReport()">📊 比較報告</button>
-                <button id="btn-clear" class="btn-tool icon-only" onclick="askClearAllData()" title="清空所有資料">🗑️</button>
-                <button id="btn-privacy" class="btn-tool icon-only" onclick="togglePrivacy()" title="切換隱私模式">👁️</button>
-                <div class="exchange-rate"><strong id="display-rate">--.--</strong></div>
-            </div>
+    <div id="eq-overlay" class="overlay-bg">
+        <div class="eq-box" id="eq-content">
+            <div class="eq-title">月現金流計算式 (目前現況)</div>
+            <div id="eq-details"></div>
         </div>
+    </div>
 
-        <div class="card">
-            <div class="top-stats-grid">
-                <div class="stat-item"><span class="stat-label">總現值 (TWD)</span><span class="stat-main num" id="val-total">--</span><span class="stat-sub text-muted num">成本 <span id="val-cost">--</span></span></div>
-                <div class="stat-item" style="text-align: right;"><span class="stat-label" style="justify-content: flex-end;">累積總損益</span><span class="stat-main num" id="val-profit">--</span><span class="stat-sub num" id="val-profit-pct">--%</span></div>
-                <div class="stat-item"><span class="stat-label" style="align-items: center; display: flex;">今日損益 (預估) <span id="data-date" style="margin-left:6px; background:#e0e6ed; color:#2c3e50; padding:2px 4px; border-radius:4px; font-size:10px; font-weight:bold; display:none; letter-spacing:0.5px;"></span></span><span class="stat-main num" id="val-day-change">--</span><span class="stat-sub num" id="val-day-change-pct">--%</span></div>
-                <div class="stat-item" style="text-align: right;"><span class="stat-label" style="justify-content: flex-end;">YTD 績效 (今年)</span><span class="stat-main num" id="val-ytd">--</span><span class="stat-sub num" id="val-ytd-pct">--%</span></div>
-                <div class="stat-item"><span class="stat-label" style="display: block; line-height: 1.3;">整體年化報酬 / 組合總風險<br><span style="font-size:9px; color:#95A5A6; text-transform:none; font-weight:normal;">(馬可維茲模型)</span></span><span class="stat-main num" id="val-cagr">--%</span><span class="stat-sub text-muted num">標準差 <span id="val-stdev">--%</span></span></div>
-                <div class="stat-item" style="text-align: right;"><span class="stat-label" style="justify-content: flex-end;">未來 12 個月配息</span><span class="stat-main text-red num" id="val-dividend">--</span><span class="stat-sub text-muted num">殖利率約 <span id="val-yield">--%</span></span></div>
-            </div>
-            <div class="chart-container-large" style="margin-top: 10px; border-top: 1px solid var(--border-color); padding-top: 16px;">
-                <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px; text-align: center; font-weight: bold;">歷史真實軌跡 vs 蒙地卡羅未來推算</div>
-                <canvas id="monteCarloChart"></canvas>
-            </div>
-        </div>
+    <div id="life-scen-overlay" class="overlay-bg" style="align-items: flex-end;"></div>
+    <div id="life-scen-sheet" class="bottom-sheet">
+        <h3 style="margin-bottom: 15px; font-size: 16px; color: var(--color-primary);">📂 劇本管理</h3>
+        <p class="sub-text" style="margin-bottom: 15px;">點擊名稱可切換情境。新增劇本將完全複製當前畫面的設定。</p>
+        <div id="life-scen-list"></div>
+        <button class="scen-add-btn" onclick="lifeCreateNewScenario()">+ 新增劇本 (複製目前參數)</button>
+    </div>
 
-        <div class="card">
-            <div class="card-header" style="flex-wrap: wrap; gap: 10px; border-bottom: none; margin-bottom: 0;">
-                <div>
-                    <h2 class="card-title">歷史資產波動回測</h2>
-                    <span class="card-subtitle">基於當前庫存推算過去 1 年之盈虧軌跡</span>
-                </div>
-                <div class="mc-toggles" style="margin-bottom: 0;">
-                    <div class="mc-btn" onclick="if(window.setHistoryZoom) window.setHistoryZoom(5, this)">1週</div>
-                    <div class="mc-btn" onclick="if(window.setHistoryZoom) window.setHistoryZoom(21, this)">1個月</div>
-                    <div class="mc-btn" onclick="if(window.setHistoryZoom) window.setHistoryZoom(63, this)">3個月</div>
-                    <div class="mc-btn" onclick="if(window.setHistoryZoom) window.setHistoryZoom(126, this)">半年</div>
-                    <div class="mc-btn active" onclick="if(window.setHistoryZoom) window.setHistoryZoom(252, this)">1年</div>
-                </div>
-            </div>
-            <div class="chart-container-large" style="height: 360px; margin-top: 10px;">
-                <div id="historyPnLChart" style="width: 100%; height: 100%;">
-                    <div style="text-align: center; color: #999; padding-top: 160px; font-size: 12px;">等待資料掃描與運算中...</div>
-                </div>
+    <div id="cp-modal" class="cp-overlay">
+        <div class="cp-box">
+            <div class="cp-title" id="cp-title">標題</div>
+            <input type="text" id="cp-input" class="cp-input" placeholder="請輸入內容">
+            <div class="cp-btn-group">
+                <button class="cp-btn cp-btn-cancel" onclick="closeCustomPrompt()">取消</button>
+                <button class="cp-btn cp-btn-confirm" id="cp-btn-confirm">確認</button>
             </div>
         </div>
+    </div>
 
-        <div class="card"><div class="card-header"><h2 class="card-title">資產配置 (總現值佔比)</h2></div><div style="display: flex; align-items: center;"><div style="flex: 1;"><div class="chart-container-small"><canvas id="allocationChart"></canvas></div></div><div style="flex: 1.2; padding-left: 10px; font-size: 12px;" class="scrollable-list" id="alloc-legend"><div style="color: #999; text-align: center; margin-top: 50px;">請先匯入資料</div></div></div></div>
-        
-        <div class="card">
-            <div class="card-header"><h2 class="card-title">月度現金流分析</h2><span class="card-subtitle">過去 12 個月 vs 未來推算</span></div>
-            <div class="chart-container-large" style="position: relative;">
-                <canvas id="cashflowChart"></canvas>
+    <div id="metric-modal" class="cp-overlay">
+        <div class="cp-box" style="max-width: 320px; padding: 25px 20px;">
+            <div class="cp-title" id="metric-title" style="text-align: left; font-size:18px; margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 10px;">標題</div>
+            <div id="metric-desc" style="font-size: 13px; color: var(--text-muted); line-height: 1.6; margin-bottom: 15px;">說明</div>
+            <div style="background: #f0f4f8; padding: 10px; border-radius: 8px; font-size: 12px; font-weight: bold; color: var(--color-primary); margin-bottom: 15px;" id="metric-formula">公式</div>
+            <div id="metric-thresholds" style="font-size: 13px; line-height: 2; margin-bottom: 20px;">
+                <div style="display:flex; align-items:center; gap:8px;"><span class="badge-auto" style="background:#20C997;color:white;">🟩 綠燈</span> <span id="m-g" style="flex:1;"></span></div>
+                <div style="display:flex; align-items:center; gap:8px;"><span class="badge-auto" style="background:#F5A623;color:white;">🟨 黃燈</span> <span id="m-y" style="flex:1;"></span></div>
+                <div style="display:flex; align-items:center; gap:8px;"><span class="badge-auto" style="background:#D9534F;color:white;">🟥 紅燈</span> <span id="m-r" style="flex:1;"></span></div>
             </div>
-            <div style="font-size: 11px; color: #999; text-align: center; margin-top: 12px; line-height: 1.4;">
-                * 👇 點擊長條柱可查看該月詳細配息清單<br>
-                * 透明虛線柱體為系統預估之未來配息。
-            </div>
+            <button class="cp-btn cp-btn-cancel" style="width: 100%;" onclick="closeMetricModal()">我知道了</button>
         </div>
-        
-        <div class="card">
-            <div class="card-header" style="flex-wrap: wrap; gap: 10px; border-bottom: none; margin-bottom: 0;">
-                <div>
-                    <h2 class="card-title">全球持股現值排行</h2>
-                    <span class="card-subtitle">集中度與市值或當日損益排序</span>
-                </div>
-                <div class="mc-toggles" style="margin-bottom: 0;">
-                    <div class="mc-btn active" onclick="if(window.switchPerfMode) window.switchPerfMode('value', this)">總現值</div>
-                    <div class="mc-btn" onclick="if(window.switchPerfMode) window.switchPerfMode('dayChange', this)">當日損益</div>
-                </div>
-            </div>
-            <div class="chart-container-bar" style="margin-top: 10px;"><canvas id="performanceChart"></canvas></div>
-        </div>
-        
-        <div class="card"><div class="card-header"><h2 class="card-title">風險與報酬量化</h2><span class="card-subtitle">市值排序 ＆ 組合連動度</span></div><div class="scrollable-list" id="risk-list"><div style="color: #999; text-align: center; padding: 20px;">請先匯入資料</div></div></div>
-    </main>
+    </div>
+
+    
 
     <div id="privacy-consent-overlay" class="modal-overlay system-top" style="display:none;">
         <div class="custom-prompt-box" style="height: auto;">
@@ -391,8 +970,7 @@
             </div>
         </div>
     </div>
-
-    <script type="module" src="js/main.js"></script>
-
+    <!-- 單頁應用主入口 -->
+    <script type="module" src="js/app.js"></script>
 </body>
 </html>
